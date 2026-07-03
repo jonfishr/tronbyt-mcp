@@ -11,7 +11,9 @@
   "scripts": {
     "build": "tsc",
     "test": "vitest run",
-    "gen:font": "tsx scripts/gen-font.ts"
+    "gen:font": "tsx scripts/gen-font.ts",
+    "prepack": "npm run build",
+    "prepublishOnly": "npm test"
   },
   "repository": { "type": "git", "url": "git+https://github.com/jonfishr/tronbyt-mcp.git" },
   "keywords": ["mcp", "model-context-protocol", "tidbyt", "tronbyt", "led-matrix", "pixlet"],
