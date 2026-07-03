@@ -1,4 +1,4 @@
-import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import type { McpServer, ToolCallback } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import { z } from "zod";
 import type { TronbytClient } from "./client.js";
@@ -48,13 +48,16 @@ export function registerTools(server: McpServer, client: TronbytClient): void {
     annotations: { readOnlyHint?: boolean; destructiveHint?: boolean },
     handler: (args: z.objectOutputType<Shape, z.ZodTypeAny>) => Promise<unknown>,
   ): void {
-    server.registerTool(name, { description, inputSchema, annotations }, async (args) => {
+    const callback = async (args: z.objectOutputType<Shape, z.ZodTypeAny>) => {
       try {
-        return ok(await handler(args as z.objectOutputType<Shape, z.ZodTypeAny>));
+        return ok(await handler(args));
       } catch (error) {
         return fail(error);
       }
-    });
+    };
+    // ToolCallback<Shape> is a conditional type that TS cannot match against a
+    // lambda while Shape is still generic; the runtime shape is identical.
+    server.registerTool(name, { description, inputSchema, annotations }, callback as unknown as ToolCallback<Shape>);
   }
 
   tool(

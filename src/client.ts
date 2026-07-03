@@ -46,7 +46,7 @@ export interface TronbytClientOptions {
   timeoutMs?: number;
 }
 
-function compact<T extends Record<string, unknown>>(obj: T): Record<string, unknown> {
+function compact<T extends object>(obj: T): Record<string, unknown> {
   return Object.fromEntries(Object.entries(obj).filter(([, v]) => v !== undefined));
 }
 
