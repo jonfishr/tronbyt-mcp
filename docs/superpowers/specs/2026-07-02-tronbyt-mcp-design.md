@@ -34,7 +34,8 @@ rationale where it was not. Flagged for Jon's review:
 2. **`sharp` for WebP encoding** — prebuilt binaries, no system deps, Node ≥20.9 (Jon runs
    24). Pure-JS WebP encoders were rejected (lossless VP8L encoding is complex and the
    ecosystem options are unmaintained or wasm-heavy).
-3. **Text rendering via embedded pixel font** (Tom Thumb 4×6, with attribution), drawn
+3. **Text rendering via embedded pixel font** (Tom Thumb / "Fixed4x6" 4×6 BDF, whose
+   COPYRIGHT field is MIT — vendored with attribution), drawn
    onto a raw RGBA buffer and encoded by sharp — not SVG text, which depends on system
    fonts and renders blurry at 64×32. Deterministic output = pixel-exact tests.
 4. **Single-device-by-default UX** — Tronbyt API keys are scoped to one device; every tool
@@ -103,7 +104,7 @@ Conventions:
 - Canvas fixed at 64×32 RGBA, background fill, glyphs from Tom Thumb (3×5 glyphs in a
   4×6 cell: 4px advance, 6px line height — 16 chars/line, 5 lines max).
 - Word-wrap on spaces (hard-break oversized words), lines centered horizontally, block
-  centered vertically, truncated with `…` if it exceeds 5 lines.
+  centered vertically, truncated with `...` if it exceeds 5 lines.
 - Encoded as **lossless** WebP via sharp (tiny at this size; no artifacts).
 - Characters outside printable ASCII (0x20–0x7E) render as `?`.
 - Font data generated at dev time by `scripts/gen-font.ts` from the upstream
