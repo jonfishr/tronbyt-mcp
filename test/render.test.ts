@@ -80,3 +80,40 @@ describe("renderText", () => {
     expect(Object.keys(GLYPHS)).toHaveLength(95);
   });
 });
+
+describe("renderText on 128x64 (2x displays)", () => {
+  it("produces a 128x64 webp", async () => {
+    const img = await pixels(await renderText({ text: "HI", width: 128, height: 64 }));
+    expect(img.info.width).toBe(128);
+    expect(img.info.height).toBe(64);
+  });
+
+  it("draws scale-2 glyph blocks", async () => {
+    const img = await pixels(
+      await renderText({ text: "A", color: "#ff0000", width: 128, height: 64, scale: 2 }),
+    );
+    // single 'A' at scale 2: line width 1*4*2-2 = 6 -> x0 = 61; block height 12 -> y0 = 26.
+    // A row 0 is 0b010 -> on-pixel gx=1 covers x 63-64, y 26-27.
+    expect(img.at(63, 26)).toEqual([255, 0, 0]);
+    expect(img.at(64, 27)).toEqual([255, 0, 0]);
+    expect(img.at(61, 26)).toEqual([0, 0, 0]); // gx=0 is off
+  });
+
+  it("fits 32 chars per line at native scale", async () => {
+    const img = await pixels(
+      await renderText({ text: "A".repeat(32), width: 128, height: 64, scale: 1 }),
+    );
+    // 32 chars: line width 32*4-1 = 127 -> x0 = 0; single line -> y0 = 29.
+    // First A's row-0 pixel at x=1, last A's (col 31) at x = 31*4+1 = 125.
+    expect(img.at(1, 29)).toEqual([255, 255, 255]);
+    expect(img.at(125, 29)).toEqual([255, 255, 255]);
+  });
+
+  it("rejects an invalid scale", async () => {
+    await expect(renderText({ text: "A", scale: 3 as never })).rejects.toThrow(/scale/);
+  });
+
+  it("rejects a non-positive width", async () => {
+    await expect(renderText({ text: "A", width: 0 })).rejects.toThrow(/width/);
+  });
+});

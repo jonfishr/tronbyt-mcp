@@ -3,13 +3,17 @@ import { GLYPHS, GLYPH_ADVANCE, LINE_HEIGHT } from "./font.js";
 
 export const WIDTH = 64;
 export const HEIGHT = 32;
-const MAX_CHARS = Math.floor(WIDTH / GLYPH_ADVANCE); // 16
-const MAX_LINES = Math.floor(HEIGHT / LINE_HEIGHT); // 5
 
 export interface RenderTextOptions {
   text: string;
   color?: string;
   backgroundColor?: string;
+  /** Canvas width in pixels. Default 64 (128 for 2x displays). */
+  width?: number;
+  /** Canvas height in pixels. Default 32 (64 for 2x displays). */
+  height?: number;
+  /** Glyph pixel multiplier: 2 doubles the 4x6 font. Default 1. */
+  scale?: 1 | 2;
 }
 
 export function wrapText(text: string, maxChars: number, maxLines: number): string[] {
@@ -56,18 +60,28 @@ function parseHexColor(input: string, what: string): [number, number, number] {
 export async function renderText(opts: RenderTextOptions): Promise<Buffer> {
   const text = opts.text.trim();
   if (!text) throw new Error("text is empty");
+  const width = opts.width ?? WIDTH;
+  const height = opts.height ?? HEIGHT;
+  const scale = opts.scale ?? 1;
+  if (!Number.isInteger(width) || width <= 0) throw new Error(`width must be a positive integer, got ${width}`);
+  if (!Number.isInteger(height) || height <= 0) throw new Error(`height must be a positive integer, got ${height}`);
+  if (scale !== 1 && scale !== 2) throw new Error(`scale must be 1 or 2, got ${scale}`);
   const fg = parseHexColor(opts.color ?? "#ffffff", "color");
   const bg = parseHexColor(opts.backgroundColor ?? "#000000", "background_color");
 
-  const buf = Buffer.alloc(WIDTH * HEIGHT * 3);
-  for (let i = 0; i < WIDTH * HEIGHT; i++) buf.set(bg, i * 3);
+  const buf = Buffer.alloc(width * height * 3);
+  for (let i = 0; i < width * height; i++) buf.set(bg, i * 3);
 
-  const lines = wrapText(text, MAX_CHARS, MAX_LINES);
-  const y0 = Math.floor((HEIGHT - lines.length * LINE_HEIGHT) / 2);
+  const advance = GLYPH_ADVANCE * scale;
+  const lineHeight = LINE_HEIGHT * scale;
+  const maxChars = Math.floor(width / advance);
+  const maxLines = Math.floor(height / lineHeight);
+  const lines = wrapText(text, maxChars, maxLines);
+  const y0 = Math.floor((height - lines.length * lineHeight) / 2);
 
   lines.forEach((line, row) => {
-    const lineWidth = line.length * GLYPH_ADVANCE - 1;
-    const x0 = Math.max(0, Math.floor((WIDTH - lineWidth) / 2));
+    const lineWidth = line.length * advance - scale;
+    const x0 = Math.max(0, Math.floor((width - lineWidth) / 2));
     for (let col = 0; col < line.length; col++) {
       const ch = line[col]!;
       const glyph = GLYPHS[ch] ?? GLYPHS["?"]!;
@@ -75,15 +89,19 @@ export async function renderText(opts: RenderTextOptions): Promise<Buffer> {
         const bits = glyph[gy]!;
         for (let gx = 0; gx < 3; gx++) {
           if (!(bits & (0b100 >> gx))) continue;
-          const x = x0 + col * GLYPH_ADVANCE + gx;
-          const y = y0 + row * LINE_HEIGHT + gy;
-          if (x < WIDTH && y < HEIGHT) buf.set(fg, (y * WIDTH + x) * 3);
+          for (let sy = 0; sy < scale; sy++) {
+            for (let sx = 0; sx < scale; sx++) {
+              const x = x0 + col * advance + gx * scale + sx;
+              const y = y0 + row * lineHeight + gy * scale + sy;
+              if (x < width && y < height) buf.set(fg, (y * width + x) * 3);
+            }
+          }
         }
       }
     }
   });
 
-  return sharp(buf, { raw: { width: WIDTH, height: HEIGHT, channels: 3 } })
+  return sharp(buf, { raw: { width, height, channels: 3 } })
     .webp({ lossless: true })
     .toBuffer();
 }

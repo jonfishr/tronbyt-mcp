@@ -91,6 +91,10 @@ export class TronbytClient {
     return res.devices;
   }
 
+  getDevice(deviceId: string): Promise<Device> {
+    return this.request("GET", `/v0/devices/${encodeURIComponent(deviceId)}`) as Promise<Device>;
+  }
+
   updateDevice(deviceId: string, patch: DevicePatch): Promise<unknown> {
     return this.request("PATCH", `/v0/devices/${encodeURIComponent(deviceId)}`, compact(patch));
   }

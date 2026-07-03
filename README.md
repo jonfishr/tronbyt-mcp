@@ -59,8 +59,8 @@ device, every tool's `device_id` parameter can be omitted.
 | `update_installation` | Enable/disable, pin/unpin, or retime an installation |
 | `delete_installation` | Remove an installation and its rendered images |
 | `push_app` | Render a server-side app (with optional config) and show it |
-| `push_image` | Push a base64 WebP (64×32) straight to the display |
-| `push_text` | Render text to a 64×32 WebP locally and push it |
+| `push_image` | Push a base64 WebP (64×32, or 128×64 for wide displays) straight to the display |
+| `push_text` | Render text to a display-sized WebP locally and push it |
 
 Push tools take `background`: `false` (default) interrupts the display and shows the
 push immediately; `true` saves it into the rotation without interrupting.
@@ -68,9 +68,14 @@ push immediately; `true` saves it into the rotation without interrupting.
 ### `push_text`
 
 Text is rendered with the [Tom Thumb](https://robey.lag.net/2010/01/23/tiny-monospace-font.html)
-3×5 pixel font — up to 16 characters per line, 5 lines, word-wrapped and centered.
-Printable ASCII only; `\n` forces a line break. Colors are hex (`#ffcc00`), default
-white on black.
+3×5 pixel font, word-wrapped and centered. Printable ASCII only; `\n` forces a line
+break. Colors are hex (`#ffcc00`), default white on black.
+
+Canvas size is detected from the device type (`size: "auto"`): standard displays get
+64×32, wide/2x displays (`tronbyt_s3_wide`, `raspberrypi_wide`) get 128×64. On wide
+displays the font is doubled by default — same 16 chars × 5 lines, twice the pixels.
+Pass `text_size: "small"` for native-size glyphs (32 chars × 10 lines), or override
+the detection entirely with `size: "64x32"` / `"128x64"`.
 
 ## Development
 
@@ -92,7 +97,7 @@ TRONBYT_BASE_URL=http://tronbyt.local:8000 TRONBYT_API_KEY=<key> scripts/smoke.s
 
 - `update_firmware_settings` — deliberately excluded; a bad value can leave a display
   unreachable
-- 128×64 ("2x") rendering in `push_text`, animation (multi-frame WebP), image-by-URL
+- Animation (multi-frame WebP), image-by-URL
 - HTTP transport (stdio only)
 
 ## License

@@ -156,6 +156,60 @@ describe("tools", () => {
     expect([meta.width, meta.height]).toEqual([64, 32]);
   });
 
+  it("push_text renders 128x64 for a wide device found via auto-resolution", async () => {
+    mock.respond("GET", "/v0/devices", { json: { devices: [{ id: "wide1", type: "tronbyt_s3_wide" }] } });
+    mock.respond("POST", "/v0/devices/wide1/push", { text: "WebP received." });
+    const result = await mcp.callTool({ name: "push_text", arguments: { text: "HI" } });
+    expect(result.isError).toBeFalsy();
+    const body = mock.requests.at(-1)!.body as { image: string };
+    const meta = await sharp(Buffer.from(body.image, "base64")).metadata();
+    expect([meta.width, meta.height]).toEqual([128, 64]);
+  });
+
+  it("push_text renders 128x64 for an explicit wide device_id via getDevice", async () => {
+    mock.respond("GET", "/v0/devices/wide1", { json: { id: "wide1", type: "raspberrypi_wide" } });
+    mock.respond("POST", "/v0/devices/wide1/push", { text: "WebP received." });
+    const result = await mcp.callTool({
+      name: "push_text",
+      arguments: { text: "HI", device_id: "wide1" },
+    });
+    expect(result.isError).toBeFalsy();
+    expect(mock.requests[0]!.path).toBe("/v0/devices/wide1");
+    const body = mock.requests.at(-1)!.body as { image: string };
+    const meta = await sharp(Buffer.from(body.image, "base64")).metadata();
+    expect([meta.width, meta.height]).toEqual([128, 64]);
+  });
+
+  it("push_text honors an explicit size override on a wide device", async () => {
+    mock.respond("GET", "/v0/devices", { json: { devices: [{ id: "wide1", type: "tronbyt_s3_wide" }] } });
+    mock.respond("POST", "/v0/devices/wide1/push", { text: "WebP received." });
+    const result = await mcp.callTool({
+      name: "push_text",
+      arguments: { text: "HI", size: "64x32" },
+    });
+    expect(result.isError).toBeFalsy();
+    const body = mock.requests.at(-1)!.body as { image: string };
+    const meta = await sharp(Buffer.from(body.image, "base64")).metadata();
+    expect([meta.width, meta.height]).toEqual([64, 32]);
+  });
+
+  it("push_text text_size small still renders the full 128x64 canvas", async () => {
+    mock.respond("GET", "/v0/devices", { json: { devices: [{ id: "wide1", type: "tronbyt_s3_wide" }] } });
+    mock.respond("POST", "/v0/devices/wide1/push", { text: "WebP received." });
+    const large = await mcp.callTool({ name: "push_text", arguments: { text: "HI" } });
+    const small = await mcp.callTool({
+      name: "push_text",
+      arguments: { text: "HI", text_size: "small" },
+    });
+    expect(large.isError).toBeFalsy();
+    expect(small.isError).toBeFalsy();
+    const largeBody = mock.requests.filter((r) => r.method === "POST")[0]!.body as { image: string };
+    const smallBody = mock.requests.filter((r) => r.method === "POST")[1]!.body as { image: string };
+    const meta = await sharp(Buffer.from(smallBody.image, "base64")).metadata();
+    expect([meta.width, meta.height]).toEqual([128, 64]);
+    expect(smallBody.image).not.toBe(largeBody.image); // different glyph scale -> different pixels
+  });
+
   it("surfaces API errors as isError results", async () => {
     mock.respond("GET", "/v0/devices", { json: DEVICES_ONE });
     mock.respond("DELETE", "/v0/devices/gen1/installations/nope", { status: 404, text: "App not found" });

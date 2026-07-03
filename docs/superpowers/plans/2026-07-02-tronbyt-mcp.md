@@ -1653,6 +1653,41 @@ Publishing itself (`npm publish`, `mcp-publisher publish`) requires Jon's npm au
 
 ---
 
+### Task 9: 2x (128×64) display support — added 2026-07-02
+
+**Files:**
+- Modify: `src/render.ts`, `src/client.ts`, `src/tools.ts`, `README.md`
+- Modify: `test/render.test.ts`, `test/client.test.ts`, `test/tools.test.ts`
+
+**Interfaces:**
+- Consumes: everything from Tasks 3–5.
+- Produces:
+  - `renderText` options gain `width?` (default 64), `height?` (default 32), `scale?`
+    (1 | 2, default 1). Layout: chars/line = `floor(width / (4·scale))`, lines =
+    `floor(height / (6·scale))`; glyph pixels drawn as scale×scale blocks.
+  - `TronbytClient.getDevice(deviceId: string): Promise<Device>` — `GET /v0/devices/{id}`.
+  - `push_text` gains `size` (`"auto" | "64x32" | "128x64"`, default auto) and
+    `text_size` (`"auto" | "small" | "large"`, default auto). Auto size: device `type`
+    slug in `{tronbyt_s3_wide, raspberrypi_wide}` (mirrors `DeviceType.Supports2x()` in
+    tronbyt/server `internal/data/models.go`) → 128×64. Auto text_size: `large` (scale
+    2) on 128×64, `small` (scale 1) on 64×32.
+
+- [ ] **Step 1: Write failing tests** — render: 128×64 canvas at both scales with
+  pixel-exact assertions (scale-2 'A' on 128×64: line width 6 → x0 61, y0 26 → block
+  at (63,26)/(64,27) fg, (61,26) bg; 32×'A' at scale 1 fills row y0 29 from x 1 to
+  x 125), plus width/scale validation errors. client: `getDevice` happy path. tools:
+  auto-detect via omitted device_id (wide device in list), auto-detect via explicit
+  device_id (GET route), `size: "64x32"` override on a wide device, `text_size:
+  "small"` on wide.
+- [ ] **Step 2: Verify new tests fail** (`npx vitest run`).
+- [ ] **Step 3: Implement** render parameterization, `getDevice`, `resolveDevice`
+  (full-object variant used by push_text; `resolveDeviceId` keeps its no-extra-GET
+  behavior for other tools), push_text size/text_size params + descriptions,
+  push_image description mentions 128×64.
+- [ ] **Step 4: Full suite green** (`npm test`), README updated (push_text section,
+  out-of-scope list loses the 2x line).
+- [ ] **Step 5: Commit.**
+
 ## Self-Review Notes
 
 - Spec coverage: 9 tools (Task 5), rendering rules (Tasks 2-3), config (Task 1), error handling (Tasks 4-5), packaging (Tasks 1, 7), registry (Task 8), smoke script (Task 7). Firmware endpoint intentionally absent, matching spec.

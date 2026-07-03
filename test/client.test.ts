@@ -20,6 +20,11 @@ describe("TronbytClient", () => {
     expect(mock.requests[0]!.headers.authorization).toBe("Bearer k3y");
   });
 
+  it("gets a single device", async () => {
+    mock.respond("GET", "/v0/devices/wide1", { json: { id: "wide1", type: "tronbyt_s3_wide" } });
+    expect(await client.getDevice("wide1")).toEqual({ id: "wide1", type: "tronbyt_s3_wide" });
+  });
+
   it("PATCHes device settings with API field names", async () => {
     mock.respond("PATCH", "/v0/devices/gen1", { json: { id: "gen1", brightness: 40 } });
     await client.updateDevice("gen1", { brightness: 40, nightModeEnabled: true, pinnedApp: "clock" });

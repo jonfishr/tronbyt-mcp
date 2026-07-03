@@ -1,8 +1,12 @@
 import type { McpServer, ToolCallback } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import { z } from "zod";
-import type { TronbytClient } from "./client.js";
+import type { Device, TronbytClient } from "./client.js";
 import { renderText } from "./render.js";
+
+// Device type slugs with 128x64 panels — mirrors DeviceType.Supports2x() in
+// tronbyt/server internal/data/models.go.
+const WIDE_TYPES = new Set(["tronbyt_s3_wide", "raspberrypi_wide"]);
 
 const deviceId = z
   .string()
@@ -32,13 +36,18 @@ function isWebp(buf: Buffer): boolean {
 }
 
 export function registerTools(server: McpServer, client: TronbytClient): void {
-  async function resolveDeviceId(explicit?: string): Promise<string> {
-    if (explicit) return explicit;
+  async function resolveDevice(explicit?: string): Promise<Device> {
+    if (explicit) return client.getDevice(explicit);
     const devices = await client.listDevices();
-    if (devices.length === 1) return devices[0]!.id;
+    if (devices.length === 1) return devices[0]!;
     if (devices.length === 0) throw new Error("No devices visible to this API key.");
     const ids = devices.map((d) => d.id).join(", ");
     throw new Error(`This API key sees multiple devices — pass device_id. Devices: ${ids}`);
+  }
+
+  async function resolveDeviceId(explicit?: string): Promise<string> {
+    if (explicit) return explicit;
+    return (await resolveDevice()).id;
   }
 
   function tool<Shape extends z.ZodRawShape>(
@@ -180,7 +189,7 @@ export function registerTools(server: McpServer, client: TronbytClient): void {
 
   tool(
     "push_image",
-    "Push a base64-encoded WebP image (ideally 64x32) directly to the display.",
+    "Push a base64-encoded WebP image directly to the display (64x32; 128x64 for wide/2x devices).",
     {
       device_id: deviceId,
       image: z.string().describe("Base64-encoded WebP image bytes."),
@@ -202,23 +211,46 @@ export function registerTools(server: McpServer, client: TronbytClient): void {
 
   tool(
     "push_text",
-    "Render text into a 64x32 image and push it to the display. Wraps at 16 chars/line, max 5 lines, printable ASCII only.",
+    "Render text into an image sized for the display (64x32, or 128x64 for wide/2x devices) and push it. " +
+      "Word-wrapped and centered, printable ASCII only. At default sizing: 16 chars/line, 5 lines.",
     {
       device_id: deviceId,
       text: z.string().min(1).describe("Text to display. \\n forces a line break."),
       color: z.string().optional().describe('Text color as hex, e.g. "#ffcc00". Default white.'),
       background_color: z.string().optional().describe("Background hex color. Default black."),
+      size: z
+        .enum(["auto", "64x32", "128x64"])
+        .default("auto")
+        .describe('Canvas size. "auto" (default) detects it from the device type (wide/2x devices get 128x64).'),
+      text_size: z
+        .enum(["auto", "small", "large"])
+        .default("auto")
+        .describe(
+          '"large" doubles the 4x6 font, "small" is native size. "auto" (default): large on 128x64 ' +
+            "(16 chars x 5 lines), small on 64x32. Use small on 128x64 for 32 chars x 10 lines.",
+        ),
       installation_id: z.string().default("text").describe('Name for this pushed image (default "text").'),
       background,
     },
     {},
     async (args) => {
+      let device: Device | undefined;
+      let wide = args.size === "128x64";
+      if (args.size === "auto") {
+        device = await resolveDevice(args.device_id);
+        wide = WIDE_TYPES.has(String(device.type));
+      }
+      const scale =
+        args.text_size === "small" ? 1 : args.text_size === "large" ? 2 : wide ? 2 : 1;
       const webp = await renderText({
         text: args.text,
         color: args.color,
         backgroundColor: args.background_color,
+        width: wide ? 128 : 64,
+        height: wide ? 64 : 32,
+        scale: scale as 1 | 2,
       });
-      const id = await resolveDeviceId(args.device_id);
+      const id = device?.id ?? (await resolveDeviceId(args.device_id));
       return client.pushImage(id, {
         imageBase64: webp.toString("base64"),
         installationId: args.installation_id,
