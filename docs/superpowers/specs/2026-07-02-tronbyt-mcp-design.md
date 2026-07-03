@@ -85,7 +85,7 @@ the raw-push call.
 | `delete_installation` | `DELETE .../installations/{iname}` | `device_id?`, `installation_id` |
 | `push_app` | `POST .../push_app` | `device_id?`, `app_id?`, `installation_id?`, `config?` (object), `background?` (default `false`) |
 | `push_image` | `POST .../push` | `device_id?`, `image` (base64 WebP), `installation_id?`, `background?` |
-| `push_text` | render + `POST .../push` | `device_id?`, `text`, `color?` (hex, default `#FFFFFF`), `background_color?` (hex, default `#000000`), `installation_id?` (default `text`), `background?` |
+| `push_text` | render + `POST .../push` | `device_id?`, `text`, `color?` (hex, default `#FFFFFF`), `background_color?` (hex, default `#000000`), `size?` (`auto`/`64x32`/`128x64`), `text_size?` (`auto`/`small`/`large`), `installation_id?` (default `text`), `background?` |
 
 Conventions:
 - Tool + param names are snake_case; the client maps to the API's mixed casing
@@ -101,8 +101,9 @@ Conventions:
 
 ## `push_text` Rendering
 
-- Canvas fixed at 64×32 RGBA, background fill, glyphs from Tom Thumb (3×5 glyphs in a
-  4×6 cell: 4px advance, 6px line height — 16 chars/line, 5 lines max).
+- Canvas 64×32 by default (128×64 for 2x displays — see the 2x amendment below),
+  RGBA background fill, glyphs from Tom Thumb (3×5 glyphs in a 4×6 cell: 4px advance,
+  6px line height — at scale 1 on 64×32: 16 chars/line, 5 lines max).
 - Word-wrap on spaces (hard-break oversized words), lines centered horizontally, block
   centered vertically, truncated with `...` if it exceeds 5 lines.
 - Encoded as **lossless** WebP via sharp (tiny at this size; no artifacts).
@@ -153,9 +154,46 @@ fix-it message (before the MCP handshake).
   `server.json`; published with `mcp-publisher` (GitHub auth — requires Jon, interactive).
 - v0.1.0 initial release.
 
+## 2x (128×64) Display Support — amended 2026-07-02
+
+Jon requested support for Tronbyt's larger "2x" displays (128×64: Tronbyt S3 Wide,
+Raspberry Pi Wide). Ground truth from tronbyt/server `internal/data/models.go`:
+`DeviceType.Supports2x()` is true for exactly the type slugs `tronbyt_s3_wide` and
+`raspberrypi_wide`, and the `/v0` device payload's `type` field carries those slugs.
+`push_app` needs no change — the server renders 2x for wide devices itself. This
+amendment affects only client-side rendering.
+
+**Approaches considered:**
+- **A (chosen): size-aware client rendering.** Parameterize the renderer
+  (width/height/scale), auto-detect canvas size from the device's `type`, offer
+  explicit overrides.
+- **B: keep rendering 64×32, rely on firmware upscaling.** Unverified firmware
+  behavior, wastes the panel. Rejected.
+- **C: always render 128×64, let the server downscale for 1x.** The server does not
+  downscale raw pushes. Rejected.
+
+**Design:**
+- `renderText` gains `width`, `height` (default 64×32) and `scale` (glyph pixel
+  multiplier, 1 or 2). Layout math derives from scaled metrics: chars/line =
+  `floor(width / (4·scale))`, lines = `floor(height / (6·scale))`.
+- `push_text` gains:
+  - `size`: `"auto" | "64x32" | "128x64"` (default `"auto"`). Auto-detection fetches
+    the device (`GET /v0/devices/{id}` when `device_id` is explicit; the device list
+    already fetched for resolution otherwise) and maps `tronbyt_s3_wide` /
+    `raspberrypi_wide` → 128×64, everything else (incl. missing/`other`) → 64×32.
+    One HTTP round-trip either way.
+  - `text_size`: `"auto" | "small" | "large"` (default `"auto"`). `large` draws each
+    font pixel as a scale-2 block; `small` is the native 4×6 font. Auto = `large` on
+    128×64 (16 chars × 5 lines — physically same-size text as 1x, matching how pixlet
+    apps scale on 2x), `small` on 64×32. Explicit `small` on 128×64 gives
+    32 chars × 10 lines; explicit `large` on 64×32 gives 8 chars × 2 lines (big text).
+- `client.ts` gains `getDevice(deviceId)` (`GET /v0/devices/{id}`, documented in
+  API.md).
+- `push_image` behavior unchanged (any WebP passes through); its description now says
+  64×32, or 128×64 for wide displays.
+
 ## Out of Scope (v1)
 
-- `update_firmware_settings` (brickable), 128×64 "2x" rendering in `push_text`,
-  image fetch-by-URL, multiple fonts/sizes, animation (multi-frame WebP), HTTP transport,
-  retries, structured `outputSchema`, tronbyt user-scoped (multi-device) keys if the
-  server ever adds them.
+- `update_firmware_settings` (brickable), image fetch-by-URL, multiple fonts/sizes,
+  animation (multi-frame WebP), HTTP transport, retries, structured `outputSchema`,
+  tronbyt user-scoped (multi-device) keys if the server ever adds them.
