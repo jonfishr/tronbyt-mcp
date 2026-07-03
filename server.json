@@ -1,0 +1,34 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.jonfishr/tronbyt-mcp",
+  "description": "Control Tidbyt/Tronbyt LED displays: push text, images, and apps; brightness and night mode.",
+  "repository": {
+    "url": "https://github.com/jonfishr/tronbyt-mcp",
+    "source": "github"
+  },
+  "version": "0.1.0",
+  "packages": [
+    {
+      "registryType": "npm",
+      "registryBaseUrl": "https://registry.npmjs.org",
+      "identifier": "tronbyt-mcp",
+      "version": "0.1.0",
+      "transport": { "type": "stdio" },
+      "environmentVariables": [
+        {
+          "name": "TRONBYT_BASE_URL",
+          "description": "Base URL of your tronbyt/server, e.g. http://tronbyt.local:8000",
+          "isRequired": true,
+          "format": "string"
+        },
+        {
+          "name": "TRONBYT_API_KEY",
+          "description": "Per-device API key from the Tronbyt web UI",
+          "isRequired": true,
+          "isSecret": true,
+          "format": "string"
+        }
+      ]
+    }
+  ]
+}
